@@ -22,11 +22,20 @@
           <span class="resource-value">{{ Math.round(satiety) }}/100</span>
         </div>
       </div>
-      <div class="resource-item">
+      <div class="resource-item" v-if="cookedMeals.length > 0">
         <span class="resource-icon">🍳</span>
         <div class="resource-info">
           <span class="resource-name">熟食</span>
-          <span class="resource-value-large">{{ cookedMeals }}</span>
+          <div class="meal-summary">
+            <span 
+              v-for="(count, icon) in mealSummary" 
+              :key="icon"
+              class="meal-count-tag"
+            >
+              {{ icon }} x{{ count }}
+            </span>
+          </div>
+          <span class="resource-value-large">{{ cookedMeals.length }}</span>
         </div>
       </div>
       <div class="resource-item">
@@ -62,14 +71,27 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
+
 const props = defineProps({
   heat: { type: Number, default: 0 },
   satiety: { type: Number, default: 0 },
-  cookedMeals: { type: Number, default: 0 },
+  cookedMeals: { type: Array, default: () => [] },
   wood: { type: Number, default: 0 },
   food: { type: Number, default: 0 },
   hide: { type: Number, default: 0 },
   tools: { type: Number, default: 0 }
+})
+
+const mealSummary = computed(() => {
+  const summary = {}
+  for (const meal of props.cookedMeals) {
+    if (!summary[meal.icon]) {
+      summary[meal.icon] = 0
+    }
+    summary[meal.icon]++
+  }
+  return summary
 })
 
 function getHeatColor() {
@@ -185,5 +207,21 @@ function getSatietyColor() {
 @keyframes pulse-danger {
   0%, 100% { background: rgba(0, 0, 0, 0.2); }
   50% { background: rgba(255, 50, 50, 0.2); }
+}
+
+.meal-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.meal-count-tag {
+  background: rgba(50, 200, 100, 0.25);
+  border: 1px solid rgba(50, 200, 100, 0.4);
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: #aaffcc;
 }
 </style>

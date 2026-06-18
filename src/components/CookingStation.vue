@@ -5,7 +5,7 @@
     <div class="cooking-info">
       <div class="info-row">
         <span class="info-label">已烹饪:</span>
-        <span class="info-value">{{ cookedMeals }} 份</span>
+        <span class="info-value">{{ cookedMeals.length }} 份</span>
       </div>
       <div v-if="activeMealEffect" class="active-effect">
         <span class="effect-icon">✨</span>
@@ -13,8 +13,35 @@
       </div>
     </div>
 
+    <div v-if="cookedMeals.length > 0" class="meals-section">
+      <h4 class="section-title">🍽️ 已烹饪餐食 (点击食用)</h4>
+      <div class="meals-list">
+        <div 
+          v-for="meal in cookedMeals" 
+          :key="meal.id"
+          class="meal-item"
+          @click="handleEatMeal(meal.id)"
+        >
+          <span class="meal-icon">{{ meal.icon }}</span>
+          <div class="meal-info">
+            <span class="meal-name">{{ meal.name }}</span>
+            <div class="meal-effects">
+              <span v-if="meal.tempRestore > 0" class="mini-effect temp">+{{ meal.tempRestore }}体温</span>
+              <span v-if="meal.satietyGain > 0" class="mini-effect satiety">+{{ meal.satietyGain }}饱腹</span>
+              <span v-if="meal.nightResist > 0" class="mini-effect resist">耐寒{{ Math.round(meal.nightResist * 100) }}%</span>
+            </div>
+          </div>
+          <button class="mini-eat-btn" title="食用">🍴</button>
+        </div>
+      </div>
+    </div>
+    <div v-else class="empty-meals">
+      <span class="empty-icon">🥣</span>
+      <span class="empty-text">暂无烹饪好的餐食，快去制作吧！</span>
+    </div>
+
     <div class="recipes-section">
-      <h4 class="section-title">食谱</h4>
+      <h4 class="section-title">📖 食谱</h4>
       <div class="recipes-list">
         <div 
           v-for="recipe in recipes" 
@@ -25,6 +52,9 @@
           <div class="recipe-header">
             <span class="recipe-icon">{{ recipe.icon }}</span>
             <span class="recipe-name">{{ recipe.name }}</span>
+            <span v-if="getMealsCountByRecipe(recipe.id) > 0" class="meal-count-badge">
+              x{{ getMealsCountByRecipe(recipe.id) }}
+            </span>
           </div>
           <p class="recipe-desc">{{ recipe.description }}</p>
           
@@ -52,16 +82,9 @@
             <button 
               class="cook-btn"
               :disabled="!canCook(recipe) || gameOver"
-              @click="$emit('cook', recipe.id)"
+              @click.stop="$emit('cook', recipe.id)"
             >
               烹饪
-            </button>
-            <button 
-              class="eat-btn"
-              :disabled="cookedMeals < 1 || gameOver"
-              @click="$emit('eat', recipe.id)"
-            >
-              食用
             </button>
           </div>
         </div>
@@ -73,7 +96,7 @@
 <script setup>
 const props = defineProps({
   recipes: { type: Array, default: () => [] },
-  cookedMeals: { type: Number, default: 0 },
+  cookedMeals: { type: Array, default: () => [] },
   activeMealEffect: { type: Object, default: null },
   gameOver: { type: Boolean, default: false },
   food: { type: Number, default: 0 },
@@ -109,6 +132,15 @@ function getResourceIcon(resource) {
     case 'tools': return '🔪'
     default: return '❓'
   }
+}
+
+function getMealsCountByRecipe(recipeId) {
+  return props.cookedMeals.filter(m => m.recipeId === recipeId).length
+}
+
+function handleEatMeal(mealId) {
+  if (props.gameOver) return
+  emit('eat', mealId)
 }
 </script>
 
@@ -187,11 +219,147 @@ function getResourceIcon(resource) {
   border-bottom: 1px solid rgba(255, 255, 255, 0.2);
 }
 
+.meals-section {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 15px;
+}
+
+.meals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.meals-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.meals-list::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 2px;
+}
+
+.meals-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 2px;
+}
+
+.meal-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: linear-gradient(135deg, rgba(50, 200, 100, 0.2), rgba(0, 150, 50, 0.1));
+  border: 2px solid rgba(50, 200, 100, 0.4);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.meal-item:hover {
+  transform: translateX(4px);
+  box-shadow: 0 4px 15px rgba(50, 200, 100, 0.3);
+  border-color: rgba(50, 200, 100, 0.7);
+}
+
+.meal-icon {
+  font-size: 26px;
+  flex-shrink: 0;
+}
+
+.meal-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.meal-name {
+  color: white;
+  font-size: 14px;
+  font-weight: bold;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.meal-effects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.mini-effect {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.mini-effect.temp {
+  background: rgba(255, 100, 100, 0.3);
+  color: #ff9999;
+}
+
+.mini-effect.satiety {
+  background: rgba(100, 255, 100, 0.3);
+  color: #99ff99;
+}
+
+.mini-effect.resist {
+  background: rgba(100, 200, 255, 0.3);
+  color: #99ddff;
+}
+
+.mini-eat-btn {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(50, 200, 100, 0.4);
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.2s;
+}
+
+.mini-eat-btn:hover {
+  background: rgba(50, 200, 100, 0.7);
+  transform: scale(1.1);
+}
+
+.empty-meals {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: 10px;
+  margin-bottom: 15px;
+  border: 2px dashed rgba(255, 255, 255, 0.15);
+}
+
+.empty-icon {
+  font-size: 36px;
+  opacity: 0.5;
+}
+
+.empty-text {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
+}
+
+.recipes-section {
+  margin-top: 10px;
+}
+
 .recipes-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 500px;
+  max-height: 400px;
   overflow-y: auto;
   padding-right: 5px;
 }
@@ -244,6 +412,17 @@ function getResourceIcon(resource) {
   color: white;
   font-size: 16px;
   font-weight: bold;
+  flex: 1;
+}
+
+.meal-count-badge {
+  background: rgba(50, 200, 100, 0.4);
+  color: white;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: bold;
+  border: 1px solid rgba(50, 200, 100, 0.5);
 }
 
 .recipe-desc {
@@ -331,8 +510,7 @@ function getResourceIcon(resource) {
   gap: 10px;
 }
 
-.cook-btn,
-.eat-btn {
+.cook-btn {
   flex: 1;
   padding: 8px 12px;
   border: none;
@@ -342,9 +520,6 @@ function getResourceIcon(resource) {
   cursor: pointer;
   transition: all 0.2s ease;
   font-family: inherit;
-}
-
-.cook-btn {
   background: linear-gradient(135deg, #ff9933, #ff6600);
   color: white;
   border: 2px solid rgba(255, 150, 50, 0.5);
@@ -356,22 +531,6 @@ function getResourceIcon(resource) {
 }
 
 .cook-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.eat-btn {
-  background: linear-gradient(135deg, #33cc66, #009933);
-  color: white;
-  border: 2px solid rgba(50, 200, 100, 0.5);
-}
-
-.eat-btn:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(50, 200, 100, 0.4);
-}
-
-.eat-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }

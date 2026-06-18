@@ -148,6 +148,7 @@ const {
   isDanger,
   isHungry,
   isStarving,
+  cookedMealsCount,
   currentNightResist,
   canMakeFire,
   huntSuccessRate,
@@ -257,10 +258,10 @@ function handleCook(recipeId) {
   }
 }
 
-function handleEatCooked(recipeId) {
-  if (cookedMeals.value > 0) {
+function handleEatCooked(mealId) {
+  if (cookedMeals.value.length > 0) {
     playEat()
-    const success = eatCookedMeal(recipeId)
+    const success = eatCookedMeal(mealId)
     if (success) {
       playSuccess()
     }

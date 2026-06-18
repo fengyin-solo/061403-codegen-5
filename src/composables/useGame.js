@@ -8,8 +8,10 @@ export function useGame() {
   const hide = ref(0)
   const tools = ref(0)
   const satiety = ref(50)
-  const cookedMeals = ref(0)
+  const cookedMeals = ref([])
   const activeMealEffect = ref(null)
+
+  let mealIdCounter = 0
   const isDay = ref(true)
   const dayCount = ref(1)
   const isBlizzard = ref(false)
@@ -86,6 +88,7 @@ export function useGame() {
   const huntSuccessRate = computed(() => 0.3 + tools.value * 0.15)
   const isHungry = computed(() => satiety.value < 30)
   const isStarving = computed(() => satiety.value <= 0)
+  const cookedMealsCount = computed(() => cookedMeals.value.length)
   const currentNightResist = computed(() => {
     if (activeMealEffect.value) {
       return activeMealEffect.value.nightResist
@@ -187,43 +190,58 @@ export function useGame() {
       if (resource === 'tools') tools.value -= amount
     }
     
-    cookedMeals.value++
+    mealIdCounter++
+    const meal = {
+      id: `meal_${mealIdCounter}_${Date.now()}`,
+      recipeId: recipe.id,
+      name: recipe.name,
+      icon: recipe.icon,
+      tempRestore: recipe.tempRestore,
+      satietyGain: recipe.satietyGain,
+      heatBonus: recipe.heatBonus,
+      nightResist: recipe.nightResist,
+      duration: recipe.duration,
+      cookedAt: Date.now()
+    }
+    cookedMeals.value.push(meal)
     addLog(`烹饪成功：制作了 ${recipe.icon} ${recipe.name}！`, 'success')
-    return true
+    return meal
   }
 
-  function eatCookedMeal(recipeId) {
-    if (gameOver.value || cookedMeals.value < 1) {
+  function eatCookedMeal(mealId) {
+    if (gameOver.value || cookedMeals.value.length < 1) {
       addLog('没有熟食可以食用！', 'warning')
       return false
     }
     
-    const recipe = RECIPES.find(r => r.id === recipeId)
-    if (!recipe) {
-      addLog('未知的餐食', 'warning')
+    const mealIndex = cookedMeals.value.findIndex(m => m.id === mealId)
+    if (mealIndex === -1) {
+      addLog('找不到该餐食', 'warning')
       return false
     }
     
-    cookedMeals.value--
+    const meal = cookedMeals.value[mealIndex]
+    cookedMeals.value.splice(mealIndex, 1)
     
-    temperature.value = Math.min(100, temperature.value + recipe.tempRestore)
-    satiety.value = Math.min(100, satiety.value + recipe.satietyGain)
-    heat.value = Math.min(100, heat.value + recipe.heatBonus)
+    temperature.value = Math.min(100, temperature.value + meal.tempRestore)
+    satiety.value = Math.min(100, satiety.value + meal.satietyGain)
+    heat.value = Math.min(100, heat.value + meal.heatBonus)
     
     activeMealEffect.value = {
-      recipeId: recipe.id,
-      name: recipe.name,
-      nightResist: recipe.nightResist,
-      remainingDuration: recipe.duration
+      mealId: meal.id,
+      recipeId: meal.recipeId,
+      name: meal.name,
+      nightResist: meal.nightResist,
+      remainingDuration: meal.duration
     }
     
     const effects = []
-    if (recipe.tempRestore > 0) effects.push(`体温+${recipe.tempRestore}`)
-    if (recipe.satietyGain > 0) effects.push(`饱腹+${recipe.satietyGain}`)
-    if (recipe.heatBonus > 0) effects.push(`热量+${recipe.heatBonus}`)
-    if (recipe.nightResist > 0) effects.push(`夜间耐寒${Math.round(recipe.nightResist * 100)}%`)
+    if (meal.tempRestore > 0) effects.push(`体温+${meal.tempRestore}`)
+    if (meal.satietyGain > 0) effects.push(`饱腹+${meal.satietyGain}`)
+    if (meal.heatBonus > 0) effects.push(`热量+${meal.heatBonus}`)
+    if (meal.nightResist > 0) effects.push(`夜间耐寒${Math.round(meal.nightResist * 100)}%`)
     
-    addLog(`享用了 ${recipe.icon} ${recipe.name}！${effects.join('，')}`, 'success')
+    addLog(`享用了 ${meal.icon} ${meal.name}！${effects.join('，')}`, 'success')
     return true
   }
 
@@ -443,7 +461,27 @@ export function useGame() {
       hide.value = gameState.hide
       tools.value = gameState.tools
       satiety.value = gameState.satiety ?? 50
-      cookedMeals.value = gameState.cookedMeals ?? 0
+      if (Array.isArray(gameState.cookedMeals)) {
+        cookedMeals.value = gameState.cookedMeals
+      } else if (typeof gameState.cookedMeals === 'number' && gameState.cookedMeals > 0) {
+        cookedMeals.value = []
+        for (let i = 0; i < gameState.cookedMeals; i++) {
+          cookedMeals.value.push({
+            id: `migrated_meal_${i}_${Date.now()}_${Math.random()}`,
+            recipeId: 'roasted_meat',
+            name: '烤肉',
+            icon: '🍖',
+            tempRestore: 15,
+            satietyGain: 30,
+            heatBonus: 5,
+            nightResist: 0,
+            duration: 3,
+            cookedAt: Date.now()
+          })
+        }
+      } else {
+        cookedMeals.value = []
+      }
       activeMealEffect.value = gameState.activeMealEffect ?? null
       isDay.value = gameState.isDay
       dayCount.value = gameState.dayCount
@@ -499,8 +537,9 @@ export function useGame() {
     hide.value = 0
     tools.value = 0
     satiety.value = 50
-    cookedMeals.value = 0
+    cookedMeals.value = []
     activeMealEffect.value = null
+    mealIdCounter = 0
     isDay.value = true
     dayCount.value = 1
     isBlizzard.value = false
@@ -544,6 +583,7 @@ export function useGame() {
     isDanger,
     isHungry,
     isStarving,
+    cookedMealsCount,
     currentNightResist,
     canMakeFire,
     canHunt,
