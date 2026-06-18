@@ -7,12 +7,66 @@ export function useGame() {
   const food = ref(5)
   const hide = ref(0)
   const tools = ref(0)
+  const satiety = ref(50)
+  const cookedMeals = ref(0)
+  const activeMealEffect = ref(null)
   const isDay = ref(true)
   const dayCount = ref(1)
   const isBlizzard = ref(false)
   const gameOver = ref(false)
   const gameOverReason = ref('')
   const actionLog = ref([])
+
+  const RECIPES = [
+    {
+      id: 'roasted_meat',
+      name: '烤肉',
+      icon: '🍖',
+      description: '简单烤制的肉食，恢复体温并提供饱腹感',
+      ingredients: { food: 1, wood: 1 },
+      tempRestore: 15,
+      satietyGain: 30,
+      duration: 3,
+      nightResist: 0,
+      heatBonus: 5
+    },
+    {
+      id: 'hot_soup',
+      name: '热汤',
+      icon: '🍲',
+      description: '温暖的浓汤，夜间提供额外耐寒效果',
+      ingredients: { food: 2, wood: 2 },
+      tempRestore: 25,
+      satietyGain: 50,
+      duration: 5,
+      nightResist: 0.2,
+      heatBonus: 10
+    },
+    {
+      id: 'hearty_stew',
+      name: '丰盛炖菜',
+      icon: '🥘',
+      description: '营养丰富的炖菜，大幅提升夜间生存能力',
+      ingredients: { food: 3, wood: 3, hide: 1 },
+      tempRestore: 40,
+      satietyGain: 80,
+      duration: 8,
+      nightResist: 0.4,
+      heatBonus: 20
+    },
+    {
+      id: 'grilled_skewer',
+      name: '烤串',
+      icon: '🍢',
+      description: '使用工具精心烤制，恢复效果更稳定',
+      ingredients: { food: 1, wood: 1, tools: 1 },
+      tempRestore: 20,
+      satietyGain: 40,
+      duration: 4,
+      nightResist: 0.1,
+      heatBonus: 8
+    }
+  ]
 
   const DAY_DURATION = 30000
   const NIGHT_DURATION = 20000
@@ -22,12 +76,32 @@ export function useGame() {
   let dayNightTimer = null
   let nightConsumptionTimer = null
   let autoSaveTimer = null
+  let satietyTimer = null
+  let mealEffectTimer = null
 
   const isNight = computed(() => !isDay.value)
   const isDanger = computed(() => temperature.value < 30)
   const canMakeFire = computed(() => wood.value >= 3)
   const canHunt = computed(() => tools.value > 0)
   const huntSuccessRate = computed(() => 0.3 + tools.value * 0.15)
+  const isHungry = computed(() => satiety.value < 30)
+  const isStarving = computed(() => satiety.value <= 0)
+  const currentNightResist = computed(() => {
+    if (activeMealEffect.value) {
+      return activeMealEffect.value.nightResist
+    }
+    return satiety.value > 50 ? 0.1 : 0
+  })
+
+  function canCook(recipe) {
+    for (const [resource, amount] of Object.entries(recipe.ingredients)) {
+      if (resource === 'food' && food.value < amount) return false
+      if (resource === 'wood' && wood.value < amount) return false
+      if (resource === 'hide' && hide.value < amount) return false
+      if (resource === 'tools' && tools.value < amount) return false
+    }
+    return true
+  }
 
   function addLog(message, type = 'info') {
     const timestamp = new Date().toLocaleTimeString()
@@ -52,7 +126,13 @@ export function useGame() {
   function consumeHeat() {
     if (gameOver.value) return
     
-    const multiplier = isBlizzard.value ? 2 : 1
+    let multiplier = isBlizzard.value ? 2 : 1
+    if (isNight.value) {
+      multiplier *= (1 - currentNightResist.value)
+    }
+    if (isStarving.value) {
+      multiplier *= 1.5
+    }
     const consumption = HEAT_CONSUMPTION_RATE * multiplier
     
     if (heat.value >= consumption) {
@@ -69,11 +149,93 @@ export function useGame() {
     checkGameOver()
   }
 
+  function consumeSatiety() {
+    if (gameOver.value) return
+    
+    if (satiety.value > 0) {
+      satiety.value = Math.max(0, satiety.value - 1)
+    }
+    
+    if (isStarving.value) {
+      temperature.value = Math.max(0, temperature.value - 2)
+      addLog('你非常饥饿！体温正在加速下降...', 'danger')
+    } else if (isHungry.value) {
+      addLog('你感到有些饥饿...', 'warning')
+    }
+    
+    checkGameOver()
+  }
+
+  function cook(recipeId) {
+    if (gameOver.value) return
+    
+    const recipe = RECIPES.find(r => r.id === recipeId)
+    if (!recipe) {
+      addLog('未知的食谱', 'warning')
+      return false
+    }
+    
+    if (!canCook(recipe)) {
+      addLog(`材料不足，无法制作 ${recipe.name}`, 'warning')
+      return false
+    }
+    
+    for (const [resource, amount] of Object.entries(recipe.ingredients)) {
+      if (resource === 'food') food.value -= amount
+      if (resource === 'wood') wood.value -= amount
+      if (resource === 'hide') hide.value -= amount
+      if (resource === 'tools') tools.value -= amount
+    }
+    
+    cookedMeals.value++
+    addLog(`烹饪成功：制作了 ${recipe.icon} ${recipe.name}！`, 'success')
+    return true
+  }
+
+  function eatCookedMeal(recipeId) {
+    if (gameOver.value || cookedMeals.value < 1) {
+      addLog('没有熟食可以食用！', 'warning')
+      return false
+    }
+    
+    const recipe = RECIPES.find(r => r.id === recipeId)
+    if (!recipe) {
+      addLog('未知的餐食', 'warning')
+      return false
+    }
+    
+    cookedMeals.value--
+    
+    temperature.value = Math.min(100, temperature.value + recipe.tempRestore)
+    satiety.value = Math.min(100, satiety.value + recipe.satietyGain)
+    heat.value = Math.min(100, heat.value + recipe.heatBonus)
+    
+    activeMealEffect.value = {
+      recipeId: recipe.id,
+      name: recipe.name,
+      nightResist: recipe.nightResist,
+      remainingDuration: recipe.duration
+    }
+    
+    const effects = []
+    if (recipe.tempRestore > 0) effects.push(`体温+${recipe.tempRestore}`)
+    if (recipe.satietyGain > 0) effects.push(`饱腹+${recipe.satietyGain}`)
+    if (recipe.heatBonus > 0) effects.push(`热量+${recipe.heatBonus}`)
+    if (recipe.nightResist > 0) effects.push(`夜间耐寒${Math.round(recipe.nightResist * 100)}%`)
+    
+    addLog(`享用了 ${recipe.icon} ${recipe.name}！${effects.join('，')}`, 'success')
+    return true
+  }
+
   function startNightCycle() {
     addLog(`夜幕降临，第 ${dayCount.value} 天结束`, 'info')
     nightConsumptionTimer = setInterval(() => {
       consumeHeat()
     }, 1000)
+    
+    if (activeMealEffect.value) {
+      addLog(`${activeMealEffect.value.name} 提供的耐寒效果正在保护你`, 'info')
+    }
     
     if (Math.random() < BLIZZARD_CHANCE) {
       triggerBlizzard()
@@ -87,6 +249,16 @@ export function useGame() {
     if (nightConsumptionTimer) {
       clearInterval(nightConsumptionTimer)
       nightConsumptionTimer = null
+    }
+  }
+
+  function updateMealEffect() {
+    if (activeMealEffect.value) {
+      activeMealEffect.value.remainingDuration--
+      if (activeMealEffect.value.remainingDuration <= 0) {
+        addLog(`${activeMealEffect.value.name} 的效果已经消退`, 'info')
+        activeMealEffect.value = null
+      }
     }
   }
 
@@ -202,6 +374,14 @@ export function useGame() {
     autoSaveTimer = setInterval(() => {
       saveGame('auto')
     }, 10000)
+    
+    satietyTimer = setInterval(() => {
+      consumeSatiety()
+    }, 3000)
+    
+    mealEffectTimer = setInterval(() => {
+      updateMealEffect()
+    }, 5000)
   }
 
   function stopTimers() {
@@ -217,6 +397,14 @@ export function useGame() {
       clearInterval(autoSaveTimer)
       autoSaveTimer = null
     }
+    if (satietyTimer) {
+      clearInterval(satietyTimer)
+      satietyTimer = null
+    }
+    if (mealEffectTimer) {
+      clearInterval(mealEffectTimer)
+      mealEffectTimer = null
+    }
   }
 
   function saveGame(slot = 'manual') {
@@ -227,6 +415,9 @@ export function useGame() {
       food: food.value,
       hide: hide.value,
       tools: tools.value,
+      satiety: satiety.value,
+      cookedMeals: cookedMeals.value,
+      activeMealEffect: activeMealEffect.value,
       isDay: isDay.value,
       dayCount: dayCount.value,
       isBlizzard: isBlizzard.value,
@@ -251,6 +442,9 @@ export function useGame() {
       food.value = gameState.food
       hide.value = gameState.hide
       tools.value = gameState.tools
+      satiety.value = gameState.satiety ?? 50
+      cookedMeals.value = gameState.cookedMeals ?? 0
+      activeMealEffect.value = gameState.activeMealEffect ?? null
       isDay.value = gameState.isDay
       dayCount.value = gameState.dayCount
       isBlizzard.value = gameState.isBlizzard
@@ -304,6 +498,9 @@ export function useGame() {
     food.value = 5
     hide.value = 0
     tools.value = 0
+    satiety.value = 50
+    cookedMeals.value = 0
+    activeMealEffect.value = null
     isDay.value = true
     dayCount.value = 1
     isBlizzard.value = false
@@ -333,6 +530,10 @@ export function useGame() {
     food,
     hide,
     tools,
+    satiety,
+    cookedMeals,
+    activeMealEffect,
+    RECIPES,
     isDay,
     isNight,
     dayCount,
@@ -341,14 +542,20 @@ export function useGame() {
     gameOverReason,
     actionLog,
     isDanger,
+    isHungry,
+    isStarving,
+    currentNightResist,
     canMakeFire,
     canHunt,
     huntSuccessRate,
+    canCook,
     chopWood,
     hunt,
     makeTools,
     makeFire,
     eatFood,
+    cook,
+    eatCookedMeal,
     saveGame,
     loadGame,
     getSaveSlots,

@@ -54,6 +54,16 @@
         <span class="btn-cost">-1 食物</span>
         <span class="btn-hint">+5~15 体温</span>
       </button>
+      <button 
+        class="action-btn cook-btn" 
+        :class="{ disabled: gameOver }"
+        @click="$emit('openCooking')"
+      >
+        <span class="btn-icon">🍳</span>
+        <span class="btn-text">烹饪台</span>
+        <span class="btn-cost">制作美食</span>
+        <span class="btn-hint">组合食材获得增益</span>
+      </button>
     </div>
   </div>
 </template>
@@ -68,7 +78,7 @@ defineProps({
   food: { type: Number, default: 0 }
 })
 
-defineEmits(['chop', 'hunt', 'craft', 'fire', 'eat'])
+defineEmits(['chop', 'hunt', 'craft', 'fire', 'eat', 'openCooking'])
 </script>
 
 <style scoped>
@@ -152,6 +162,15 @@ defineEmits(['chop', 'hunt', 'craft', 'fire', 'eat'])
 
 .food-btn:hover:not(.disabled) {
   box-shadow: 0 5px 20px rgba(50, 200, 100, 0.4);
+}
+
+.cook-btn:not(.disabled) {
+  border-color: rgba(255, 150, 50, 0.6);
+  background: linear-gradient(135deg, rgba(255, 150, 50, 0.3), rgba(255, 100, 0, 0.1));
+}
+
+.cook-btn:hover:not(.disabled) {
+  box-shadow: 0 5px 20px rgba(255, 150, 50, 0.4);
 }
 
 .btn-icon {

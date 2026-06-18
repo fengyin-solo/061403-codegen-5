@@ -34,6 +34,8 @@
           />
           <ResourcePanel 
             :heat="heat"
+            :satiety="satiety"
+            :cookedMeals="cookedMeals"
             :wood="wood"
             :food="food"
             :hide="hide"
@@ -70,6 +72,7 @@
             @craft="handleCraft"
             @fire="handleFire"
             @eat="handleEat"
+            @openCooking="handleOpenCooking"
           />
         </div>
       </div>
@@ -89,11 +92,29 @@
       @restart="handleRestart"
       @load="showSaveManager"
     />
+
+    <div v-if="showCookingStation" class="modal-overlay" @click.self="showCookingStation = false">
+      <div class="modal-content">
+        <button class="modal-close" @click="showCookingStation = false">✕</button>
+        <CookingStation 
+          :recipes="RECIPES"
+          :cookedMeals="cookedMeals"
+          :activeMealEffect="activeMealEffect"
+          :gameOver="gameOver"
+          :food="food"
+          :wood="wood"
+          :hide="hide"
+          :tools="tools"
+          @cook="handleCook"
+          @eat="handleEatCooked"
+        />
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useGame } from './composables/useGame'
 import { useAudio } from './composables/useAudio'
 import Campfire from './components/Campfire.vue'
@@ -104,6 +125,7 @@ import ActionPanel from './components/ActionPanel.vue'
 import LogPanel from './components/LogPanel.vue'
 import SaveManager from './components/SaveManager.vue'
 import GameOver from './components/GameOver.vue'
+import CookingStation from './components/CookingStation.vue'
 
 const {
   temperature,
@@ -112,6 +134,10 @@ const {
   food,
   hide,
   tools,
+  satiety,
+  cookedMeals,
+  activeMealEffect,
+  RECIPES,
   isDay,
   isNight,
   dayCount,
@@ -120,13 +146,19 @@ const {
   gameOverReason,
   actionLog,
   isDanger,
+  isHungry,
+  isStarving,
+  currentNightResist,
   canMakeFire,
   huntSuccessRate,
+  canCook,
   chopWood,
   hunt,
   makeTools,
   makeFire,
   eatFood,
+  cook,
+  eatCookedMeal,
   saveGame,
   loadGame,
   getSaveSlots,
@@ -149,6 +181,7 @@ const {
 } = useAudio()
 
 const saveSlots = computed(() => getSaveSlots())
+const showCookingStation = ref(false)
 
 const gameBgClass = computed(() => ({
   'day-bg': isDay.value && !isBlizzard.value,
@@ -201,6 +234,36 @@ function handleEat() {
   if (food.value > 0) {
     playEat()
     eatFood()
+  } else {
+    playWarning()
+  }
+}
+
+function handleOpenCooking() {
+  showCookingStation.value = true
+  playCraft()
+}
+
+function handleCook(recipeId) {
+  const recipe = RECIPES.find(r => r.id === recipeId)
+  if (recipe && canCook(recipe)) {
+    playCraft()
+    const success = cook(recipeId)
+    if (success) {
+      playSuccess()
+    }
+  } else {
+    playWarning()
+  }
+}
+
+function handleEatCooked(recipeId) {
+  if (cookedMeals.value > 0) {
+    playEat()
+    const success = eatCookedMeal(recipeId)
+    if (success) {
+      playSuccess()
+    }
   } else {
     playWarning()
   }
@@ -445,5 +508,48 @@ watch(isDanger, (newVal) => {
   .right-panel {
     flex-direction: column;
   }
+}
+
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  backdrop-filter: blur(5px);
+}
+
+.modal-content {
+  position: relative;
+  max-width: 500px;
+  width: 90%;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.modal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+  font-size: 18px;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 10;
+  transition: all 0.2s;
+}
+
+.modal-close:hover {
+  background: rgba(255, 100, 100, 0.4);
+  transform: rotate(90deg);
 }
 </style>

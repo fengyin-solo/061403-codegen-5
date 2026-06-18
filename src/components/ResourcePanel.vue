@@ -12,6 +12,23 @@
           <span class="resource-value">{{ Math.round(heat) }}/100</span>
         </div>
       </div>
+      <div class="resource-item" :class="{ 'low': satiety < 30, 'critical': satiety <= 0 }">
+        <span class="resource-icon">🍽️</span>
+        <div class="resource-info">
+          <span class="resource-name">饱腹值</span>
+          <div class="resource-bar-container">
+            <div class="resource-bar" :style="{ width: satiety + '%', background: getSatietyColor() }"></div>
+          </div>
+          <span class="resource-value">{{ Math.round(satiety) }}/100</span>
+        </div>
+      </div>
+      <div class="resource-item">
+        <span class="resource-icon">🍳</span>
+        <div class="resource-info">
+          <span class="resource-name">熟食</span>
+          <span class="resource-value-large">{{ cookedMeals }}</span>
+        </div>
+      </div>
       <div class="resource-item">
         <span class="resource-icon">🪵</span>
         <div class="resource-info">
@@ -47,6 +64,8 @@
 <script setup>
 const props = defineProps({
   heat: { type: Number, default: 0 },
+  satiety: { type: Number, default: 0 },
+  cookedMeals: { type: Number, default: 0 },
   wood: { type: Number, default: 0 },
   food: { type: Number, default: 0 },
   hide: { type: Number, default: 0 },
@@ -56,6 +75,12 @@ const props = defineProps({
 function getHeatColor() {
   if (props.heat > 60) return 'linear-gradient(to right, #ff6600, #ffcc00)'
   if (props.heat > 30) return 'linear-gradient(to right, #ff9933, #ffcc00)'
+  return 'linear-gradient(to right, #cc3300, #ff6600)'
+}
+
+function getSatietyColor() {
+  if (props.satiety > 60) return 'linear-gradient(to right, #33cc66, #66ff99)'
+  if (props.satiety > 30) return 'linear-gradient(to right, #ffcc00, #ff9933)'
   return 'linear-gradient(to right, #cc3300, #ff6600)'
 }
 </script>
@@ -140,5 +165,25 @@ function getHeatColor() {
   font-size: 24px;
   font-weight: bold;
   text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.resource-item.low {
+  border: 2px solid rgba(255, 200, 0, 0.5);
+  animation: pulse-warning 2s ease-in-out infinite;
+}
+
+.resource-item.critical {
+  border: 2px solid rgba(255, 50, 50, 0.6);
+  animation: pulse-danger 1s ease-in-out infinite;
+}
+
+@keyframes pulse-warning {
+  0%, 100% { background: rgba(0, 0, 0, 0.2); }
+  50% { background: rgba(255, 200, 0, 0.15); }
+}
+
+@keyframes pulse-danger {
+  0%, 100% { background: rgba(0, 0, 0, 0.2); }
+  50% { background: rgba(255, 50, 50, 0.2); }
 }
 </style>
